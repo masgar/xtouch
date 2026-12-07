@@ -21,13 +21,15 @@ label{font-size:13px;color:#7d8896}h2{margin-bottom:4px}p{color:#7d8896;font-siz
 <label>Connection</label><select name="mode" id="mode">
 <option value="cloud">Cloud (Bambu account)</option><option value="lan">LAN (printer on this network)</option></select>
 <p id="hint"></p>
-<label>Printer serial number</label><input name="serial" autocapitalize="off" autocorrect="off" spellcheck="false" required>
-<div id="lan"><label>Printer IP</label><input name="ip" inputmode="url" pattern="[0-9.]*">
-<label>Access code</label><input name="code" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+<label>Printer serial number</label><input name="serial" autocapitalize="characters" autocorrect="off" spellcheck="false" required>
+<label id="ipl"></label><input name="ip" inputmode="url" pattern="[0-9.]*">
+<label id="codel"></label><input name="code" autocapitalize="off" autocorrect="off" spellcheck="false">
 <button>Save and restart</button></form>
 <script>var m=document.getElementById('mode');function u(){var lan=m.value=='lan';
-document.getElementById('lan').style.display=lan?'':'none';
-document.querySelectorAll('#lan input').forEach(function(i){i.required=lan});
+['ip','code'].forEach(function(n){document.getElementsByName(n)[0].required=lan});
+var o=lan?'':' (optional, to print from the SD card)';
+document.getElementById('ipl').textContent='Printer IP'+o;
+document.getElementById('codel').textContent='Access code'+o;
 document.getElementById('hint').textContent=lan?'The printer may need LAN Only mode to accept commands.':'After restarting, the screen shows where to sign in.';}
 m.onchange=u;u();</script></body></html>)";
 
@@ -53,6 +55,7 @@ void portal::run() {
         c.accessCode = web.arg("code");
         c.cloud = web.arg("mode") == "cloud";
         c.serial.trim(); c.printerIp.trim(); c.accessCode.trim();
+        c.serial.toUpperCase();   // the MQTT topic is case sensitive
         if (!c.valid()) { web.send(400, "text/plain", "Missing fields"); return; }
         cfg::save(c);
         web.send(200, "text/html", "<body style='font-family:system-ui;background:#0b0f14;color:#e6edf3'><h2>Saved</h2>The screen is restarting.</body>");

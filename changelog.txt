@@ -66,6 +66,8 @@ Fixed
 * "The printer did not start the print" showing up right after a print had
   in fact started.
 * New print speed appearing on screen about ten seconds late.
+* FAILED shown after every restart because of an old cancelled print.
+* Setup form hiding the printer IP and access code in Cloud mode.
 
 
 Removed
