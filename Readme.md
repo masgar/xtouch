@@ -47,7 +47,7 @@ You can switch from *Settings* at any time.
 - **Move**: X, Y, Z and homing, 1 or 10 mm steps. Disabled while printing.
 - **Filament**: AMS slots with material, color, remaining amount and humidity, plus the external spool. Load and unload, following each step and answering the printer's prompts.
 - **Files**: print what is on the printer's SD card, from the recent jobs or the root folder. Choose the plate, the AMS slot (the matching one is preselected), bed leveling and timelapse.
-- **Settings**: brightness, touch calibration, Cloud/LAN, sign in again, reset.
+- **Settings**: brightness, rotate the screen by 180°, touch calibration, Cloud/LAN, sign in again, reset.
 
 <p>
 <img src="readme-assets/temperature.png" width="240" alt="Temperature page">
@@ -79,6 +79,7 @@ A value you have just changed stays orange until the printer confirms it.
 | Values shown but commands do nothing | LAN mode with a cloud-linked printer: switch to Cloud |
 | "Cannot read the SD card" | Card in the printer, correct IP and access code |
 | Inaccurate touch | *Settings* → *Recalibrate* |
+| Screen upside down in your case | *Settings* → *Rotate* (kept after updates and reset) |
 
 To start over use *Settings* → *Reset*, or erase the whole board with `pio run -e cyd -t erase` and install again.
 
@@ -97,8 +98,6 @@ pio run -e cyd -t upload        # one USB port
 pio run -e cyd-2usb -t upload   # two USB ports
 pio device monitor              # serial log, 115200 baud
 ```
-
-If the image is upside down, add `-DXT_ROTATION=3` to `build_flags`.
 
 | Path | Content |
 |---|---|

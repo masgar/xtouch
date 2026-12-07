@@ -5,6 +5,16 @@ This is an unofficial fork of XTouch (https://github.com/xperiments-in/xtouch)
 by Pedro Casaubon, licensed under GPL-3.0.
 
 
+2.1.0 - December 2026
+---------------------
+
+Added
+
+* Rotate button in Settings: turns screen and touch by 180 degrees, for
+  cases that mount the board the other way up. The choice survives restarts,
+  updates that keep the settings, and Reset.
+
+
 2.0.0 - December 2026
 ---------------------
 
