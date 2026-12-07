@@ -21,7 +21,8 @@ Added
 * Bambu account sign in from a web page served by the board: email plus the
   code Bambu sends you, no password. The board warns you a week before the
   sign in expires and asks again when it has.
-* Setup over Wi-Fi (XTouch-Setup network). Hold BOOT at power up to wipe it.
+* Setup over Wi-Fi (XTouch-Setup network).
+* Web installer: flash the board from Chrome or Edge, nothing to compile.
 * AMS page: material, color, remaining filament and humidity, one page per
   unit, plus a page for the external spool.
 * Load and unload from any AMS slot or the external spool. A popup follows
