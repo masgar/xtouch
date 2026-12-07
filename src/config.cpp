@@ -67,7 +67,24 @@ void cfg::clearCloudToken() {
 void cfg::clearAll() {
     Preferences p;
     p.begin(NS, false);
+    bool flip = p.getBool("flip", false);   // depends on how the board is mounted, not on the user
     p.clear();
+    if (flip) p.putBool("flip", true);
+    p.end();
+}
+
+bool cfg::loadFlip() {
+    Preferences p;
+    p.begin(NS, true);
+    bool flip = p.getBool("flip", false);
+    p.end();
+    return flip;
+}
+
+void cfg::saveFlip(bool flip) {
+    Preferences p;
+    p.begin(NS, false);
+    p.putBool("flip", flip);
     p.end();
 }
 

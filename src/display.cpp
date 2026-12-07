@@ -124,6 +124,16 @@ static void runCalibration() {
 
 void display::setBrightness(uint8_t b) { tft.setBrightness(b); }
 
+// 1 and 3 (like 0 and 2) are the same orientation turned by 180 degrees
+static void applyRotation(bool flip) { tft.setRotation(flip ? XT_ROTATION ^ 2 : XT_ROTATION); }
+
+void display::rotate() {
+    bool flip = !cfg::loadFlip();
+    cfg::saveFlip(flip);
+    applyRotation(flip);
+    lv_obj_invalidate(lv_screen_active());
+}
+
 void display::recalibrate() {
     disableLoopWDT();        // calibration waits for the user's touches
     runCalibration();
@@ -133,7 +143,7 @@ void display::recalibrate() {
 
 void display::begin(uint8_t brightness) {
     tft.init();
-    tft.setRotation(XT_ROTATION);
+    applyRotation(cfg::loadFlip());
     tft.setBrightness(brightness);
     tft.fillScreen(TFT_BLACK);
 

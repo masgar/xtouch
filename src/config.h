@@ -24,6 +24,8 @@ namespace cfg {
     bool saveCloudAuth(const String &user, const String &token, uint32_t expiry);
     void clearCloudToken();                // keeps the expiry, so the login screen can say why
     void clearAll();                       // wipes Wi-Fi/printer settings and touch calibration
+    bool loadFlip();                       // screen turned by 180 degrees; kept by clearAll()
+    void saveFlip(bool flip);
     bool loadTouchCal(uint16_t out[8]);
     void saveTouchCal(const uint16_t in[8]);
     void clearTouchCal();

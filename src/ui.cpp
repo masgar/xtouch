@@ -767,6 +767,7 @@ static void onBright(lv_event_t *e) {
     display::setBrightness(v);
     if (lv_event_get_code(e) == LV_EVENT_RELEASED) cfg::saveBrightness(v);
 }
+static void onRotate(lv_event_t *) { display::rotate(); }
 static void onRecal(lv_event_t *) { cfg::clearTouchCal(); display::recalibrate(); }
 static void onResetOk(lv_event_t *) { cfg::clearAll(); ESP.restart(); }
 static void onResetNo(lv_event_t *e) { lv_msgbox_close((lv_obj_t *)lv_event_get_user_data(e)); }
@@ -822,13 +823,15 @@ static void buildSettings(lv_obj_t *tab) {
     mkLabel(b, LV_SYMBOL_IMAGE, &lv_font_montserrat_14, C_MUTED);
     lv_obj_align(lv_obj_get_child(b, 0), LV_ALIGN_LEFT_MID, 12, 0);
     lv_obj_t *s = lv_slider_create(b);
-    lv_obj_set_size(s, 176, 10);
+    lv_obj_set_size(s, 112, 10);
     lv_obj_align(s, LV_ALIGN_LEFT_MID, 44, 0);
     lv_slider_set_range(s, 10, 255);
     lv_slider_set_value(s, conf.brightness, LV_ANIM_OFF);
     styleSlider(s);
     lv_obj_add_event_cb(s, onBright, LV_EVENT_VALUE_CHANGED, nullptr);
     lv_obj_add_event_cb(s, onBright, LV_EVENT_RELEASED, nullptr);
+    lv_obj_t *turn = mkBtn(b, 74, 34, "Rotate", onRotate);
+    lv_obj_align(turn, LV_ALIGN_RIGHT_MID, -5, 0);
 
     lv_obj_t *r = mkBtn(tab, 122, 44, "Recalibrate", onRecal);
     lv_obj_set_pos(r, 0, 118);
