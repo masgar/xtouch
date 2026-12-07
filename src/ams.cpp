@@ -53,6 +53,7 @@ static int toInt(JsonVariantConst v, int fallback) {
 static void parseTray(AmsTray &t, JsonObjectConst j) {
     const char *type = j["tray_type"];
     const char *brand = j["tray_sub_brands"];
+    if (type) snprintf(t.type, sizeof t.type, "%s", type);
     if (brand && *brand) snprintf(t.name, sizeof t.name, "%s", brand);
     else if (type) snprintf(t.name, sizeof t.name, "%s", type);
 

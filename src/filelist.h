@@ -7,6 +7,7 @@
 struct ListLine {
     std::string name;
     bool dir = false;
+    uint32_t size = 0;            // bytes
     int month = 0, day = 0;       // 1..12, 1..31
     int hour = 0, minute = 0;
     int year = -1;                // -1: recent file, the line carries the time instead

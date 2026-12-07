@@ -7,7 +7,8 @@ bool parseListLine(const char *line, ListLine &out) {
     // drw-rw-rw-   1 root  root         0 Jan 01 1980 name with spaces
     char perms[16], month[4], when[8];
     int day = 0, used = 0;
-    if (sscanf(line, "%15s %*s %*s %*s %*s %3s %d %7s%n", perms, month, &day, when, &used) != 4 || !used) return false;
+    unsigned long size = 0;
+    if (sscanf(line, "%15s %*s %*s %*s %lu %3s %d %7s%n", perms, &size, month, &day, when, &used) != 5 || !used) return false;
     const char *name = line + used;
     if (*name != ' ') return false;
     name++;
@@ -19,6 +20,7 @@ bool parseListLine(const char *line, ListLine &out) {
     out = ListLine();
     out.name = name;
     out.dir = perms[0] == 'd';
+    out.size = size;
     out.month = (m - MONTHS) / 3 + 1;
     out.day = day;
     if (strchr(when, ':')) sscanf(when, "%d:%d", &out.hour, &out.minute);

@@ -3,6 +3,9 @@
 #include "display.h"
 #include "filelist.h"
 #include "ftps.h"
+#include "sliceinfo.h"
+#include "zipscan.h"
+#include <esp32/rom/miniz.h>
 #include <Preferences.h>
 #include <WiFi.h>
 #include <esp_system.h>
@@ -23,6 +26,7 @@ struct SlotInfo {
     bool hasColor;
     uint32_t color;
     char name[24];
+    char type[8];
 };
 
 struct JobBlob {
@@ -42,6 +46,7 @@ void files::open(const AmsState &ams) {
         s.hasColor = t.hasColor;
         s.color = t.color;
         strlcpy(s.name, t.name, sizeof s.name);
+        strlcpy(s.type, t.type, sizeof s.type);
     };
     for (int u = 0; u < ams.count; u++) {
         const AmsUnit &unit = ams.unit[u];
@@ -92,6 +97,7 @@ struct SdFile {
     std::string name;
     uint32_t key;
     uint32_t plateKey;       // date of the extracted gcode that gave the plate
+    uint32_t size;
     uint8_t month, day, plate;
 };
 
@@ -124,7 +130,7 @@ static void onLine(const char *line, void *ctx) {
         return;
     }
     if (modelBase(l.name).empty() || l.name.size() >= sizeof(JobBlob::file)) return;
-    SdFile file{l.name, key, 0, (uint8_t)l.month, (uint8_t)l.day, 0};
+    SdFile file{l.name, key, 0, l.size, (uint8_t)l.month, (uint8_t)l.day, 0};
     if ((int)f.files.size() < MAX_FILES) {
         f.files.push_back(file);
         return;
@@ -158,6 +164,7 @@ static const lv_color_t C_CARD2 = lv_color_hex(0x33373E);
 static const lv_color_t C_TEXT = lv_color_hex(0xE6EDF3);
 static const lv_color_t C_MUTED = lv_color_hex(0x8C929B);
 static const lv_color_t C_ACCENT = lv_color_hex(0xE8453C);
+static const lv_color_t C_WARN = lv_color_hex(0xF2A93B);
 
 static SlotInfo slots[17];
 static int slotCount = 0;
@@ -165,8 +172,15 @@ static int folder = 0, pageNo = 0, selected = -1, slotSel = -1;
 static bool leveling = true, timelapse = false;
 static lv_obj_t *slotBtn[17], *btnPrint, *btnLevel, *btnLapse;
 
+// what the chosen file says about itself
+static std::vector<SlicePlate> plates;      // empty = not read
+static int readFolder = -1, readIndex = -1; // file the plates belong to
+static int plateSel = -1, platePage = 0;    // -1 = plate and filament not verified
+static bool wantRead = false, skipRead = false;
+
 static void showList();
 static void showFile();
+static void showPlates();
 
 static lv_obj_t *label(lv_obj_t *parent, const char *text, const lv_font_t *font, lv_color_t color) {
     lv_obj_t *l = lv_label_create(parent);
@@ -241,8 +255,7 @@ static void showList() {
         const SdFile &file = f.files[i];
         lv_obj_t *b = button(s, 4, 39 + r * 41, 312, 38, "", [](lv_event_t *e) {
             selected = (int)(intptr_t)lv_event_get_user_data(e);
-            slotSel = -1;
-            showFile();
+            wantRead = true;
         }, i, C_CARD);
         lv_obj_t *name = lv_obj_get_child(b, 0);
         lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
@@ -271,12 +284,35 @@ static void slotText(const SlotInfo &s, char *out, size_t n) {
     else snprintf(out, n, "%c%d\n%s", 'A' + s.tray / AMS_TRAYS, s.tray % AMS_TRAYS + 1, name);
 }
 
+// The plate that will be printed, and its only filament (nullptr if unknown or multicolor)
+static int chosenPlate() { return plateSel >= 0 ? plates[plateSel].index : folders[folder].files[selected].plate; }
+static bool multicolor() { return plateSel >= 0 && plates[plateSel].filaments.size() > 1; }
+static const SliceFilament *needed() {
+    return plateSel >= 0 && plates[plateSel].filaments.size() == 1 ? &plates[plateSel].filaments[0] : nullptr;
+}
+
+// Same material and closest color among the AMS slots; the external spool is never proposed
+static int proposeSlot() {
+    const SliceFilament *f = needed();
+    int best = -1;
+    uint32_t bestDistance = UINT32_MAX;
+    for (int i = 0; f && i < slotCount; i++) {
+        if (slots[i].tray < 0 || strcasecmp(slots[i].type, f->type)) continue;
+        uint32_t d = f->hasColor && slots[i].hasColor ? colorDistance(f->color, slots[i].color) : UINT32_MAX - 1;
+        if (d < bestDistance) {
+            best = i;
+            bestDistance = d;
+        }
+    }
+    return best;
+}
+
 static void paintChoices() {
     for (int i = 0; i < slotCount; i++)
         lv_obj_set_style_border_width(slotBtn[i], i == slotSel ? 3 : 0, 0);
     lv_label_set_text(lv_obj_get_child(btnLevel, 0), leveling ? "Leveling: ON" : "Leveling: OFF");
     lv_label_set_text(lv_obj_get_child(btnLapse, 0), timelapse ? "Timelapse: ON" : "Timelapse: OFF");
-    if (slotSel < 0) lv_obj_add_state(btnPrint, LV_STATE_DISABLED);
+    if (slotSel < 0 || multicolor()) lv_obj_add_state(btnPrint, LV_STATE_DISABLED);
     else lv_obj_remove_state(btnPrint, LV_STATE_DISABLED);
 }
 
@@ -288,7 +324,7 @@ static void startChosen() {
     b.leveling = leveling;
     b.timelapse = timelapse;
     b.tray = slots[slotSel].tray;
-    b.plate = file.plate;
+    b.plate = chosenPlate();
     Preferences p;
     p.begin(NS, false);
     bool ok = p.putBytes("job", &b, sizeof b) == sizeof b;
@@ -300,12 +336,19 @@ static void startChosen() {
 }
 
 static void confirmPrint(lv_event_t *) {
-    if (slotSel < 0) return;
+    if (slotSel < 0 || multicolor()) return;
+    char text[160], extra[64] = "";
+    const SliceFilament *f = needed();
+    if (!f) strlcpy(extra, "\nPlate and filament were\nnot verified.", sizeof extra);
+    else if (strcasecmp(slots[slotSel].type, f->type))
+        snprintf(extra, sizeof extra, "\nWARNING: needs %s,\nthe slot has %s.", f->type, slots[slotSel].type[0] ? slots[slotSel].type : "?");
+    snprintf(text, sizeof text, "Print plate %d?\nCheck that the bed is clear.%s", chosenPlate(), extra);
+
     lv_obj_t *mb = lv_msgbox_create(nullptr);
     lv_obj_set_style_clip_corner(mb, false, 0);   // rounded clipping needs a layer buffer: not enough RAM
     lv_obj_set_style_bg_color(mb, C_CARD, 0);
     lv_obj_set_style_text_color(mb, C_TEXT, 0);
-    lv_msgbox_add_text(mb, "Start the print?\nCheck that the bed is clear.\nThe whole file uses the\nchosen filament.");
+    lv_msgbox_add_text(mb, text);
     lv_obj_t *no = lv_msgbox_add_footer_button(mb, "Cancel");
     lv_obj_t *yes = lv_msgbox_add_footer_button(mb, "Print");
     lv_obj_add_event_cb(no, [](lv_event_t *e) { lv_msgbox_close((lv_obj_t *)lv_event_get_user_data(e)); }, LV_EVENT_CLICKED, mb);
@@ -315,15 +358,72 @@ static void confirmPrint(lv_event_t *) {
     }, LV_EVENT_CLICKED, mb);
 }
 
+static void swatch(lv_obj_t *parent, int x, int y, uint32_t color) {
+    lv_obj_t *o = lv_obj_create(parent);
+    lv_obj_set_pos(o, x, y);
+    lv_obj_set_size(o, 14, 14);
+    lv_obj_set_style_bg_color(o, lv_color_hex(color), 0);
+    lv_obj_set_style_border_width(o, 1, 0);
+    lv_obj_set_style_border_color(o, C_MUTED, 0);
+    lv_obj_set_style_radius(o, 3, 0);
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICKABLE);
+}
+
+static lv_obj_t *oneLine(lv_obj_t *parent, int x, int y, int w, const char *text, lv_color_t color) {
+    lv_obj_t *l = label(parent, text, &lv_font_montserrat_12, color);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+    lv_obj_set_pos(l, x, y);
+    lv_obj_set_size(l, w, 15);
+    return l;
+}
+
+static void showPlates() {
+    int pages = max(1, ((int)plates.size() + ROWS - 1) / ROWS);
+    platePage = constrain(platePage, 0, pages - 1);
+    lv_obj_t *s = newScreen();
+    button(s, 4, 3, 56, 32, LV_SYMBOL_LEFT, [](lv_event_t *) { showList(); });
+    lv_obj_t *t = label(s, "Choose the plate", &lv_font_montserrat_14, C_TEXT);
+    lv_obj_set_pos(t, 76, 11);
+    for (int r = 0; r < ROWS && platePage * ROWS + r < (int)plates.size(); r++) {
+        int i = platePage * ROWS + r;
+        const SlicePlate &pl = plates[i];
+        char text[64];
+        if (pl.filaments.size() == 1)
+            snprintf(text, sizeof text, "Plate %d    %s  %d g", pl.index, pl.filaments[0].type, (int)(pl.filaments[0].grams + 0.5f));
+        else snprintf(text, sizeof text, "Plate %d    %d filaments", pl.index, (int)pl.filaments.size());
+        lv_obj_t *b = button(s, 4, 39 + r * 41, 312, 38, text, [](lv_event_t *e) {
+            plateSel = (int)(intptr_t)lv_event_get_user_data(e);
+            slotSel = proposeSlot();
+            showFile();
+        }, i, C_CARD);
+        for (int f = 0; f < (int)pl.filaments.size() && f < 4; f++)
+            if (pl.filaments[f].hasColor) swatch(b, 280 - f * 18, 8, pl.filaments[f].color);
+    }
+    if (pages > 1) {
+        button(s, 4, 204, 90, 32, LV_SYMBOL_LEFT, [](lv_event_t *) { platePage--; showPlates(); });
+        button(s, 226, 204, 90, 32, LV_SYMBOL_RIGHT, [](lv_event_t *) { platePage++; showPlates(); });
+        char n[16];
+        snprintf(n, sizeof n, "%d / %d", platePage + 1, pages);
+        lv_obj_t *l = label(s, n, &lv_font_montserrat_14, C_MUTED);
+        lv_obj_align(l, LV_ALIGN_BOTTOM_MID, 0, -12);
+    }
+}
+
 static void showFile() {
     const SdFile &file = folders[folder].files[selected];
     lv_obj_t *s = newScreen();
-    char title[200];
-    snprintf(title, sizeof title, "%s  (plate %d)", modelBase(file.name).c_str(), file.plate);
-    lv_obj_t *t = label(s, title, &lv_font_montserrat_12, C_TEXT);
-    lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
-    lv_obj_set_pos(t, 8, 5);
-    lv_obj_set_size(t, 304, 32);
+    char text[200];
+    snprintf(text, sizeof text, "Plate %d - %s", chosenPlate(), modelBase(file.name).c_str());
+    oneLine(s, 8, 4, 304, text, C_TEXT);
+
+    const SliceFilament *f = needed();
+    if (f) {
+        snprintf(text, sizeof text, "Needs %s, %d g", f->type, (int)(f->grams + 0.5f));
+        if (f->hasColor) swatch(s, 8, 22, f->color);
+        oneLine(s, f->hasColor ? 28 : 8, 22, 280, text, C_MUTED);
+    } else {
+        oneLine(s, 8, 22, 304, multicolor() ? "Multicolor: print it from Bambu Studio" : "Plate and filament not verified", C_WARN);
+    }
 
     lv_obj_t *grid = lv_obj_create(s);                 // filament choice, scrolls with several AMS units
     lv_obj_set_pos(grid, 0, 40);
@@ -332,9 +432,9 @@ static void showFile() {
     lv_obj_set_style_border_width(grid, 0, 0);
     lv_obj_set_style_pad_all(grid, 0, 0);
     for (int i = 0; i < slotCount; i++) {
-        char text[40];
-        slotText(slots[i], text, sizeof text);
-        slotBtn[i] = button(grid, 4 + (i % 3) * 105, (i / 3) * 56, 102, 52, text, [](lv_event_t *e) {
+        char name[40];
+        slotText(slots[i], name, sizeof name);
+        slotBtn[i] = button(grid, 4 + (i % 3) * 105, (i / 3) * 56, 102, 52, name, [](lv_event_t *e) {
             slotSel = (int)(intptr_t)lv_event_get_user_data(e);
             paintChoices();
         }, i);
@@ -353,9 +453,103 @@ static void showFile() {
     }
     btnLevel = button(s, 4, 156, 154, 36, "", [](lv_event_t *) { leveling = !leveling; paintChoices(); });
     btnLapse = button(s, 162, 156, 154, 36, "", [](lv_event_t *) { timelapse = !timelapse; paintChoices(); });
-    button(s, 4, 196, 154, 40, "Back", [](lv_event_t *) { showList(); });
+    button(s, 4, 196, 154, 40, "Back", [](lv_event_t *) {
+        if (plates.size() > 1 && plateSel >= 0) showPlates();
+        else showList();
+    });
     btnPrint = button(s, 162, 196, 154, 40, "Print", confirmPrint, 0, C_ACCENT);
     paintChoices();
+}
+
+// ---------- reading the chosen file ----------
+
+static const size_t ZIP_MAX = 12 * 1024, XML_MAX = 32 * 1024;
+
+struct Reading {
+    ZipScan scan{"Metadata/slice_info.config", ZIP_MAX};
+    uint32_t got = 0, total = 0, shown = 0;
+    lv_obj_t *percent = nullptr;
+};
+
+static bool onFileData(const uint8_t *data, size_t len, void *ctx) {
+    Reading &r = *(Reading *)ctx;
+    r.got += len;
+    bool more = r.scan.feed(data, len);
+    if (millis() - r.shown > 200) {                  // keeps the screen and the "Skip" button alive
+        r.shown = millis();
+        if (r.total) lv_label_set_text_fmt(r.percent, "Reading file... %d%%", (int)min((uint64_t)100, (uint64_t)r.got * 100 / r.total));
+        display::loop();
+    }
+    return more && !skipRead;
+}
+
+static bool unpack(const ZipScan &scan, std::vector<SlicePlate> &out) {
+    const std::vector<uint8_t> &in = scan.bytes();
+    if (in.empty()) return false;
+    char *xml = (char *)malloc(XML_MAX);
+    if (!xml) return false;
+    size_t outLen = 0;
+    bool ok = false;
+    if (!scan.deflated()) {
+        outLen = min(in.size(), XML_MAX - 1);
+        memcpy(xml, in.data(), outLen);
+        ok = true;
+    } else if (tinfl_decompressor *inf = (tinfl_decompressor *)malloc(sizeof(tinfl_decompressor))) {
+        size_t inLen = in.size();
+        outLen = XML_MAX - 1;
+        tinfl_init(inf);
+        ok = tinfl_decompress(inf, in.data(), &inLen, (uint8_t *)xml, (uint8_t *)xml, &outLen,
+                              TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF) == TINFL_STATUS_DONE;   // partial data is not trusted
+        free(inf);
+    }
+    if (ok) {
+        xml[outLen] = 0;
+        out = parseSliceInfo(xml);
+    }
+    free(xml);
+    return ok && !out.empty();
+}
+
+// Downloads the file to learn its plates and filaments; leaves `plates` empty if skipped or not possible.
+static void readFile(const Config &c) {
+    if (readFolder == folder && readIndex == selected) return;      // already read
+    plates.clear();
+    readFolder = readIndex = -1;
+    const SdFile &file = folders[folder].files[selected];
+    if (WiFi.status() != WL_CONNECTED) return;
+
+    skipRead = false;
+    lv_obj_t *s = newScreen();
+    oneLine(s, 12, 40, 296, modelBase(file.name).c_str(), C_MUTED);
+    Reading r;
+    r.total = file.size;
+    r.percent = label(s, "Reading file...", &lv_font_montserrat_20, C_TEXT);
+    lv_obj_align(r.percent, LV_ALIGN_CENTER, 0, -10);
+    button(s, 100, 180, 120, 40, "Skip", [](lv_event_t *) { skipRead = true; });
+    lv_refr_now(nullptr);
+
+    String path = String(folders[folder].dir) + (folder == 0 ? "/" : "") + file.name.c_str();
+    String err;
+    disableLoopWDT();                    // connecting can take longer than the watchdog allows
+    bool ok = ftps::get(c.printerIp, c.accessCode, path, onFileData, &r, err);
+    enableLoopWDT();
+    if (ok && !skipRead && unpack(r.scan, plates)) {
+        readFolder = folder;
+        readIndex = selected;
+    } else {
+        plates.clear();
+        Serial.printf("[files] not read: %s\n", skipRead ? "skipped" : err.c_str());
+    }
+    lv_display_trigger_activity(nullptr);            // a long download is not idleness
+}
+
+static void openFile(const Config &c) {
+    readFile(c);
+    platePage = 0;
+    plateSel = plates.size() == 1 ? 0 : -1;
+    slotSel = proposeSlot();
+    if (plates.size() > 1) showPlates();
+    else showFile();
 }
 
 // ---------- entry point ----------
@@ -367,11 +561,15 @@ static void pump(uint32_t ms) {
     }
 }
 
-static void waitForRestart() {
+static void waitForRestart(const Config &c) {
     enableLoopWDT();         // from here on nothing blocks: a frozen screen restarts the board
     for (;;) {
         feedLoopWDT();
         pump(100);
+        if (wantRead) {
+            wantRead = false;
+            openFile(c);
+        }
         if (lv_display_get_inactive_time(nullptr) > IDLE_MS) ESP.restart();   // back to the live screen
     }
 }
@@ -390,7 +588,7 @@ void files::run(const Config &c) {
     for (uint32_t t = millis(); WiFi.status() != WL_CONNECTED && millis() - t < 20000;) pump(50);
     if (WiFi.status() != WL_CONNECTED) {
         message("Wi-Fi not available", true);
-        waitForRestart();
+        waitForRestart(c);
     }
 
     cloud::startClock();                                    // only to sort the dates across the new year
@@ -408,13 +606,11 @@ void files::run(const Config &c) {
         if (!ftps::list(c.printerIp, c.accessCode, f.dir, onLine, &f, err)) {
             Serial.printf("[files] %s: %s\n", f.dir, err.c_str());
             message(("Cannot read the SD card\n" + err).c_str(), true);
-            waitForRestart();
+            waitForRestart(c);
         }
         finish(f);
         Serial.printf("[files] %s: %u files, free %u\n", f.dir, (unsigned)f.files.size(), ESP.getFreeHeap());
     }
-    WiFi.disconnect(true);
-
-    showList();
-    waitForRestart();
+    showList();                  // Wi-Fi stays up: the chosen file is read next
+    waitForRestart(c);
 }

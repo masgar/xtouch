@@ -10,6 +10,7 @@ constexpr int AMS_TRAYS = 4;
 struct AmsTray {
     bool loaded = false;
     char name[24] = "";               // sub brand ("PLA Basic") or type ("PLA"), empty if not configured
+    char type[8] = "";                // material ("PLA"), to match it with what a file needs
     uint32_t color = 0;               // 0xRRGGBB
     bool hasColor = false;
     int remain = -1;                  // %, -1 = unknown

@@ -7,7 +7,7 @@ Touch controller for Bambu Lab P1P/P1S/X1 printers on the ESP32-2432S028R ("CYD"
 - Heat: nozzle and bed targets (+/- 5, Off), chamber reading
 - Fans: part/aux/chamber, 10% steps and on/off; print speed (4 levels) is on Home
 - Move: X/Y/Z jog, home, 1/10 mm steps (disabled while printing)
-- Files: print a `.3mf` from the SD card (recent jobs or root folder) on one filament; the board restarts to read the card
+- Files: print a `.3mf` from the SD card (recent jobs or root folder); the board restarts to read the card, then reads the chosen file to offer its plates and propose the matching AMS slot (single-filament plates only; large files take about a minute)
 - Settings: brightness, touch recalibration, reset
 
 ## Setup
