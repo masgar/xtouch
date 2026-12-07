@@ -1,0 +1,103 @@
+XTouch changelog
+================
+
+This is an unofficial fork of XTouch (https://github.com/xperiments-in/xtouch)
+by Pedro Casaubon, licensed under GPL-3.0.
+
+
+2.0.0 - unreleased (December 2026)
+----------------------------------
+
+The firmware was rewritten. Changes are listed against upstream 0.9.213.
+
+Tested on an ESP32-2432S028R with one USB port, a P1S (printer firmware
+01.07.00.00) and one 4-slot AMS.
+
+
+Added
+
+* Cloud mode, next to LAN mode. You pick one during setup and can switch
+  later from Settings.
+* Bambu account sign in from a web page served by the board: email plus the
+  code Bambu sends you, no password. The board warns you a week before the
+  sign in expires and asks again when it has.
+* Setup over Wi-Fi (XTouch-Setup network). Hold BOOT at power up to wipe it.
+* AMS page: material, color, remaining filament and humidity, one page per
+  unit, plus a page for the external spool.
+* Load and unload from any AMS slot or the external spool. A popup follows
+  the steps (heat, cut, pull, push, purge), shows the nozzle temperature
+  while heating and asks you to confirm when the printer is waiting for you.
+* Files page to print what is already on the printer's SD card, both the
+  recent jobs and the files in the root folder.
+* The chosen file is read to list its plates, show the material and weight
+  of each one and preselect the AMS slot that matches. You get a warning if
+  you pick a different material. Reading can be skipped.
+* Bed leveling and timelapse switches before starting a file.
+* Watchdog: if the interface freezes the board restarts by itself.
+* Builds for the two USB port variant of the board (cyd-2usb).
+
+
+Changed
+
+* New interface, built by hand on LVGL 9 (no more generated screens), with
+  new sidebar icons.
+* Print speed is a button on the home screen that opens the four levels.
+* Nozzle and bed temperature are set with -5 / +5 / Off buttons instead of
+  a numeric keypad.
+* Fans are set in 10% steps or switched on and off.
+* A value you just changed stays orange until the printer confirms it. If it
+  never does, you are told.
+* Commands are disabled until the printer state is known. Moving the axes is
+  also disabled while printing.
+* Pause takes effect at once, without asking. Stop still asks.
+* Settings are kept in the board's flash. No SD card needed in the board.
+* TFT_eSPI and XPT2046_Touchscreen replaced by LovyanGFX. LVGL 8.3 to 9.2,
+  ArduinoJson 6 to 7.
+
+
+Fixed
+
+* Temperature, fan and motion commands doing nothing on a printer that is
+  connected to Bambu's cloud. In LAN mode the printer drops them without any
+  error; Cloud mode works.
+* Board stuck on "Connecting to Wi-Fi", or rebooting while connecting,
+  because it ran out of RAM.
+* Interface freezing while drawing a dialog when memory was low.
+* "The printer did not start the print" showing up right after a print had
+  in fact started.
+* New print speed appearing on screen about ten seconds late.
+
+
+Removed
+
+* OTA updates and firmware update from the SD card. Flash over USB.
+* xtouch.json configuration on the SD card, and the web installer
+  instructions that went with it.
+* Chrome extension.
+* Switching between several printers.
+* HMS / printer error messages. Only the filament prompts are shown.
+* External DS18B20 chamber temperature sensor.
+* Screen sleep timer.
+* Flip and invert screen settings (now compile time flags).
+* Settings to enable the aux fan, chamber fan and chamber temperature.
+* Manual extrude and retract.
+* Status icons in the top bar (Wi-Fi, camera, timelapse, AMS).
+
+
+Known limitations
+
+* P1P and X1 have not been tested.
+* The cyd-2usb build compiles but has not been run on that board.
+* Only the global Bambu cloud region is supported.
+* The cloud token is stored unencrypted in the board's flash.
+* The files page needs the printer IP and access code even in Cloud mode,
+  and restarts the board to open.
+* Plates with more than one filament cannot be started from the board.
+* Starting a file from the external spool has never been tried.
+* Reading a large file takes a while (about a minute for 15 MB).
+* More than one AMS is handled but was not tested. AMS HT units are shown
+  but can't be used to load or print.
+* Very little free RAM is left. Anything new on screen has to be tried on
+  the real board.
+* Newer printer firmware may restrict third party commands. Check before
+  updating the printer.
