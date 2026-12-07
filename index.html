@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Install XTouch</title>
+<script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
+<style>
+:root{--bg:#0b0f14;--card:#151b23;--line:#2a3340;--text:#e6edf3;--muted:#9aa5b3;--accent:#00d1b2}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.5 system-ui,sans-serif}
+main{max-width:620px;margin:0 auto;padding:32px 18px 48px}
+h1{margin:0;color:var(--accent);font-size:32px}
+h2{margin:0 0 8px;font-size:19px}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin-top:14px}
+p,ul,ol{margin:6px 0}li{margin:4px 0}
+.muted{color:var(--muted);font-size:14px}
+a{color:var(--accent)}
+label{margin-right:18px;cursor:pointer}
+button.install{width:100%;margin:12px 0 8px;padding:15px;border:0;border-radius:10px;background:var(--accent);color:#04201b;font:600 18px system-ui,sans-serif;cursor:pointer}
+img{display:block;max-width:100%;margin-top:12px;border:1px solid var(--line);border-radius:8px}
+details{padding:5px 0}
+summary{cursor:pointer}
+</style>
+</head>
+<body>
+<main>
+<h1>XTouch</h1>
+<p>Touch screen controller for Bambu Lab printers.</p>
+<p class="muted">You need an ESP32-2432S028R board (2.8"), a USB data cable, Chrome or Edge, 2.4&nbsp;GHz Wi-Fi, and your printer's serial number, IP and access code (shown on the printer screen). Tested on a P1S only.</p>
+
+<section>
+<h2>1. Install</h2>
+<p>Plug in the board. USB ports on it:
+<label><input type="radio" name="board" value="firmware/cyd.json" checked> one</label>
+<label><input type="radio" name="board" value="firmware/cyd-2usb.json"> two (untested)</label></p>
+<esp-web-install-button id="installer" manifest="firmware/cyd.json">
+  <button class="install" slot="activate">Install XTouch</button>
+  <span slot="unsupported"><p>Use Chrome or Edge on a computer.</p></span>
+  <span slot="not-allowed"><p>Open this page over https or from localhost.</p></span>
+</esp-web-install-button>
+<p>Tick <em>Erase device</em> on first install. Leave it unticked to update and keep your settings.</p>
+<p class="muted">No port listed? Try another cable, or install the CH340 driver.</p>
+</section>
+
+<section>
+<h2>2. Calibrate</h2>
+<p>Touch the arrows in the corners of the screen.</p>
+</section>
+
+<section>
+<h2>3. Set up</h2>
+<ol>
+<li>Join the Wi-Fi network <strong>XTouch-Setup</strong>. If it is not listed, add it by name (security: none).</li>
+<li>Open <strong>http://192.168.4.1</strong> if the form does not appear.</li>
+<li>Fill in the form and press <strong>Save and restart</strong>.</li>
+</ol>
+<p><strong>Cloud</strong> if you use your Bambu account, <strong>LAN</strong> if the printer is in LAN Only mode.<br>
+In Cloud mode, IP and access code are only needed to print from the SD card.</p>
+<img src="img/web-01-setup-cloud.png" width="220" alt="Setup form">
+</section>
+
+<section>
+<h2>4. Sign in (Cloud only)</h2>
+<ol>
+<li>Go back to your home Wi-Fi.</li>
+<li>Open the address shown on the XTouch screen.</li>
+<li>Enter your Bambu e-mail, then the code you receive. No password needed.</li>
+</ol>
+<p>Done: the screen now shows your printer.</p>
+</section>
+
+<section>
+<h2>Problems</h2>
+<details><summary>White screen or wrong colors</summary><p>Install again with the other USB port choice.</p></details>
+<details><summary>Stuck on "Connecting to printer"</summary><p>Check that the printer is on and the serial number is exact. In LAN mode check IP and access code too.</p></details>
+<details><summary>Start over</summary><p>On the screen: <em>Settings</em> → <em>Reset</em>.</p></details>
+</section>
+
+<p class="muted">Unofficial fork of <a href="https://github.com/xperiments-in/xtouch">XTouch</a> by Pedro Casaubon, GPL-3.0. Not a Bambu Lab product. Use at your own risk.<br>
+<a href="https://github.com/masgar/xtouch">Source code and instructions</a> · <a href="gpl-3.0.txt">License</a> · <a href="LICENSE-3RD-PARTY.md">Third party licenses</a></p>
+</main>
+<script>
+// the install button reads its manifest when clicked
+var button = document.getElementById('installer');
+function pick() { button.setAttribute('manifest', document.querySelector('input[name=board]:checked').value); }
+document.querySelectorAll('input[name=board]').forEach(function (r) { r.addEventListener('change', pick); });
+pick();
+</script>
+</body>
+</html>
