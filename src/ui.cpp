@@ -968,12 +968,18 @@ static void refresh(lv_timer_t *) {
 
     // home
     bool active = s.job == JobState::Running || s.job == JobState::Pause || s.job == JobState::Prepare;
+    // The printer keeps reporting FAILED after a failed or cancelled print, until the next one starts:
+    // show it only for a print seen running since the board started.
+    static bool jobSeen = false;
+    if (active) jobSeen = true;
+    else if (s.job == JobState::Idle || s.job == JobState::Finish) jobSeen = false;
+    bool failed = s.job == JobState::Failed && jobSeen;
     const char *stateTxt = !s.connected ? "OFFLINE" :
         s.job == JobState::Running ? "PRINTING" : s.job == JobState::Pause ? "PAUSED" :
         s.job == JobState::Prepare ? "PREPARING" : s.job == JobState::Finish ? "FINISHED" :
-        s.job == JobState::Failed ? "FAILED" : "IDLE";
+        failed ? "FAILED" : "IDLE";
     lv_color_t col = !s.connected ? C_DANGER : s.job == JobState::Pause ? C_WARN :
-                     s.job == JobState::Failed ? C_DANGER : C_ACCENT;
+                     failed ? C_DANGER : C_ACCENT;
     lv_label_set_text(lblState, stateTxt);
     lv_obj_set_style_text_color(lblState, col, 0);
     lv_obj_set_style_arc_color(arc, col, LV_PART_INDICATOR);
