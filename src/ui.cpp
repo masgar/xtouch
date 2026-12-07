@@ -75,8 +75,9 @@ static lv_obj_t *arc, *lblPct, *lblState, *lblJob, *lblTime, *lblLayer;
 static lv_obj_t *btnPause, *btnLight;
 static lv_obj_t *homeTemp[3], *homeTgt[3];
 static lv_obj_t *heatCur[3], *heatTgt[2];
-static lv_obj_t *fanVal[3], *fanArc[3], *fanOnOff[3], *speedBtn[4];
+static lv_obj_t *fanVal[3], *fanArc[3], *fanOnOff[3], *btnSpeed;
 static lv_obj_t *bulb;
+static const char *SPEEDS[4] = {"Silent", "Normal", "Sport", "Ludicrous"};
 static lv_obj_t *moveBtns[7], *stepBtn[2];
 static lv_obj_t *lblConn;
 static float moveStep = 10;
@@ -144,6 +145,48 @@ static void onStop(lv_event_t *) {
 
 static void onLight(lv_event_t *) { printer::setLight(!printer::state().light); }
 
+// Speed popup: opened from the home button, closed by choosing a level or "Close"
+static lv_obj_t *speedPopup = nullptr;
+
+static void closeSpeed() {
+    if (speedPopup) lv_obj_delete_async(speedPopup);     // async: we are inside one of its events
+    speedPopup = nullptr;
+}
+
+static void onSpeed(lv_event_t *e) {
+    if (printer::state().ready) {
+        pendSpeed.value = (intptr_t)lv_event_get_user_data(e);
+        pendSpeed.at = millis();
+        printer::setSpeedLevel(pendSpeed.value);
+    }
+    closeSpeed();
+}
+
+static void openSpeed(lv_event_t *) {
+    if (speedPopup) return;
+    speedPopup = lv_obj_create(lv_layer_top());
+    lv_obj_set_size(speedPopup, lv_pct(100), lv_pct(100));
+    lv_obj_set_style_bg_color(speedPopup, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(speedPopup, LV_OPA_70, 0);
+    lv_obj_set_style_border_width(speedPopup, 0, 0);
+    lv_obj_set_style_radius(speedPopup, 0, 0);
+    lv_obj_set_style_pad_all(speedPopup, 0, 0);
+    lv_obj_remove_flag(speedPopup, LV_OBJ_FLAG_SCROLLABLE);
+
+    lv_obj_t *card = mkCard(speedPopup, 284, 200);
+    lv_obj_center(card);
+    lv_obj_t *title = mkLabel(card, "Print speed", &lv_font_montserrat_14, C_TEXT);
+    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 8);
+
+    int level = pendSpeed.active() ? pendSpeed.value : printer::state().speedLevel;
+    for (int i = 0; i < 4; i++) {
+        lv_obj_t *b = mkBtn(card, 128, 50, SPEEDS[i], onSpeed, (void *)(intptr_t)(i + 1), level == i + 1 ? C_ACCENT : C_CARD2);
+        lv_obj_set_pos(b, 10 + (i % 2) * 136, 34 + (i / 2) * 56);
+    }
+    lv_obj_t *close = mkBtn(card, 264, 40, "Close", [](lv_event_t *) { closeSpeed(); });
+    lv_obj_set_pos(close, 10, 150);
+}
+
 static void buildHome(lv_obj_t *tab) {
     page(tab);
     arc = lv_arc_create(tab);
@@ -186,7 +229,7 @@ static void buildHome(lv_obj_t *tab) {
     const char *names[3] = {"NOZZLE", "BED", "CHAMBER"};
     for (int i = 0; i < 3; i++) {
         lv_obj_t *c = mkCard(tab, 80, 70);
-        lv_obj_set_pos(c, i * 86, 128);
+        lv_obj_set_pos(c, i * 86, 122);
         lv_obj_t *n = mkLabel(c, names[i], &lv_font_montserrat_12, C_MUTED);
         lv_obj_align(n, LV_ALIGN_TOP_LEFT, 10, 8);
         homeTemp[i] = mkLabel(c, "--", &lv_font_montserrat_20, C_TEXT);
@@ -194,6 +237,8 @@ static void buildHome(lv_obj_t *tab) {
         homeTgt[i] = mkLabel(c, "", &lv_font_montserrat_12, C_ACCENT);
         lv_obj_align(homeTgt[i], LV_ALIGN_BOTTOM_LEFT, 10, -7);
     }
+    btnSpeed = lockable(mkBtn(tab, 252, 32, "Speed", openSpeed));
+    lv_obj_set_pos(btnSpeed, 0, 196);
 }
 
 // ---------- tab 2: heat ----------
@@ -247,7 +292,7 @@ static void buildHeat(lv_obj_t *tab) {
     }
 }
 
-// ---------- tab 3: fans & speed ----------
+// ---------- tab 3: fans ----------
 static void onFanStep(lv_event_t *e) {
     intptr_t code = (intptr_t)lv_event_get_user_data(e);   // idx*1000 + 500 + delta; delta -500 = toggle on/off
     int idx = code / 1000;                                  // 0..2
@@ -263,24 +308,18 @@ static void onFanStep(lv_event_t *e) {
     printer::setFan(idx + 1, next);
 }
 
-static void onSpeed(lv_event_t *e) {
-    pendSpeed.value = (intptr_t)lv_event_get_user_data(e);
-    pendSpeed.at = millis();
-    printer::setSpeedLevel(pendSpeed.value);
-}
-
 static void buildFans(lv_obj_t *tab) {
     page(tab);
     const char *names[3] = {"Part", "Aux", "Chamber"};
     for (int i = 0; i < 3; i++) {
-        lv_obj_t *c = mkCard(tab, 82, 156);
+        lv_obj_t *c = mkCard(tab, 82, 222);
         lv_obj_set_pos(c, i * 85, 0);
         lv_obj_t *n = mkLabel(c, names[i], &lv_font_montserrat_12, C_MUTED);
-        lv_obj_align(n, LV_ALIGN_TOP_MID, 0, 6);
+        lv_obj_align(n, LV_ALIGN_TOP_MID, 0, 10);
 
         fanArc[i] = lv_arc_create(c);
         lv_obj_set_size(fanArc[i], 68, 68);
-        lv_obj_align(fanArc[i], LV_ALIGN_TOP_MID, 0, 22);
+        lv_obj_align(fanArc[i], LV_ALIGN_TOP_MID, 0, 36);
         lv_arc_set_rotation(fanArc[i], 135);
         lv_arc_set_bg_angles(fanArc[i], 0, 270);
         lv_arc_set_range(fanArc[i], 0, 100);
@@ -293,21 +332,15 @@ static void buildFans(lv_obj_t *tab) {
         fanVal[i] = mkLabel(c, "0%", &lv_font_montserrat_14, C_TEXT);
         lv_obj_align_to(fanVal[i], fanArc[i], LV_ALIGN_CENTER, 0, 0);
 
-        lv_obj_t *m = mkBtn(c, 34, 28, LV_SYMBOL_MINUS, onFanStep, (void *)(intptr_t)(i * 1000 + 500 - 10));
-        lv_obj_align(m, LV_ALIGN_TOP_LEFT, 5, 96);
+        lv_obj_t *m = mkBtn(c, 34, 44, LV_SYMBOL_MINUS, onFanStep, (void *)(intptr_t)(i * 1000 + 500 - 10));
+        lv_obj_align(m, LV_ALIGN_TOP_LEFT, 5, 118);
         lockable(m);
-        lv_obj_t *p = mkBtn(c, 34, 28, LV_SYMBOL_PLUS, onFanStep, (void *)(intptr_t)(i * 1000 + 500 + 10));
-        lv_obj_align(p, LV_ALIGN_TOP_RIGHT, -5, 96);
+        lv_obj_t *p = mkBtn(c, 34, 44, LV_SYMBOL_PLUS, onFanStep, (void *)(intptr_t)(i * 1000 + 500 + 10));
+        lv_obj_align(p, LV_ALIGN_TOP_RIGHT, -5, 118);
         lockable(p);
-        fanOnOff[i] = mkBtn(c, 72, 26, "OFF", onFanStep, (void *)(intptr_t)(i * 1000 + 0));
-        lv_obj_align(fanOnOff[i], LV_ALIGN_TOP_MID, 0, 126);
+        fanOnOff[i] = mkBtn(c, 72, 40, "OFF", onFanStep, (void *)(intptr_t)(i * 1000 + 0));
+        lv_obj_align(fanOnOff[i], LV_ALIGN_TOP_MID, 0, 172);
         lockable(fanOnOff[i]);
-    }
-    const char *sp[4] = {"Silent", "Normal", "Sport", "Ludic."};
-    for (int i = 0; i < 4; i++) {
-        speedBtn[i] = lockable(mkBtn(tab, 60, 40, sp[i], onSpeed, (void *)(intptr_t)(i + 1)));
-        lv_obj_set_style_text_font(lv_obj_get_child(speedBtn[i], 0), &lv_font_montserrat_12, 0);
-        lv_obj_set_pos(speedBtn[i], i * 64, 164);
     }
 }
 
@@ -887,6 +920,11 @@ static void refresh(lv_timer_t *) {
         lv_label_set_text(lblTime, "");
         lv_label_set_text(lblLayer, "");
     }
+    int speed = pendSpeed.active() ? pendSpeed.value : s.speedLevel;     // orange until confirmed
+    if (s.ready && speed >= 1 && speed <= 4) snprintf(buf, sizeof buf, "Speed: %s", SPEEDS[speed - 1]);
+    else snprintf(buf, sizeof buf, "Speed");
+    setBtnText(btnSpeed, buf);
+    lv_obj_set_style_bg_color(btnSpeed, pendSpeed.active() ? C_WARN : C_CARD2, 0);
     setBtnText(btnPause, s.job == JobState::Pause ? LV_SYMBOL_PLAY : LV_SYMBOL_PAUSE);
     lv_obj_set_style_bg_color(btnLight, s.light ? C_WARN : C_CARD2, 0);
     lv_obj_set_style_image_recolor(bulb, s.light ? lv_color_hex(0x15171A) : C_TEXT, 0);
@@ -935,11 +973,6 @@ static void refresh(lv_timer_t *) {
         setBtnText(fanOnOff[i], pv > 0 ? "ON" : "OFF");
         lv_obj_set_style_bg_color(fanOnOff[i], pv > 0 ? C_ACCENT : C_CARD2, 0);
     }
-    for (int i = 0; i < 4; i++) {     // the requested level lights up at once, orange until confirmed
-        int shown = pendSpeed.active() ? pendSpeed.value : s.speedLevel;
-        lv_obj_set_style_bg_color(speedBtn[i], shown != i + 1 ? C_CARD2 : pendSpeed.active() ? C_WARN : C_ACCENT, 0);
-    }
-
     // commands need a known printer state; moves are also locked during a print
     for (int i = 0; i < cmdCount; i++) setEnabled(cmdBtns[i], s.ready);
     for (int i = 0; i < 7; i++) setEnabled(moveBtns[i], s.ready && !active);

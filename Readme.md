@@ -5,7 +5,7 @@ Touch controller for Bambu Lab P1P/P1S/X1 printers on the ESP32-2432S028R ("CYD"
 ## Features
 - Home: progress ring, job name, time left, layers, pause/resume/stop (with confirmation), chamber light
 - Heat: nozzle and bed targets (+/- 5, Off), chamber reading
-- Fans and speed: part/aux/chamber sliders, 4 print speed levels
+- Fans: part/aux/chamber, 10% steps and on/off; print speed (4 levels) is on Home
 - Move: X/Y/Z jog, home, 1/10 mm steps (disabled while printing)
 - Settings: brightness, touch recalibration, reset
 
