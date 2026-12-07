@@ -1,6 +1,5 @@
 #include "display.h"
 #include "config.h"
-#include "ui.h"
 #include <LovyanGFX.hpp>
 #include <lvgl.h>
 
@@ -90,18 +89,8 @@ static lv_indev_t *indev;
 static const uint32_t BUF_LINES = 20;
 static void *drawBuf;
 
-#ifdef XT_DEBUG_SHOT
-static bool shotActive = false;
-#endif
-
 static void flushCb(lv_display_t *d, const lv_area_t *a, uint8_t *px) {
     uint32_t w = a->x2 - a->x1 + 1, h = a->y2 - a->y1 + 1;
-#ifdef XT_DEBUG_SHOT
-    if (shotActive) {
-        Serial.printf("@FB %d %d %u %u\n", a->x1, a->y1, (unsigned)w, (unsigned)h);
-        Serial.write(px, w * h * 2);
-    }
-#endif
     tft.startWrite();
     tft.setAddrWindow(a->x1, a->y1, w, h);
     tft.writePixels((lgfx::rgb565_t *)px, w * h);
@@ -169,20 +158,5 @@ void display::begin(uint8_t brightness) {
 }
 
 void display::loop() {
-#ifdef XT_DEBUG_SHOT
-    while (Serial.available()) {
-        int ch = Serial.read();
-        if (ch >= '0' && ch <= '6') ui::showTab(ch - '0');
-        if (ch == 'S') {
-            lv_timer_handler();
-            shotActive = true;
-            lv_obj_invalidate(lv_screen_active());
-            lv_timer_handler();
-            lv_timer_handler();
-            shotActive = false;
-            Serial.print("\n@END\n");
-        }
-    }
-#endif
     lv_timer_handler();
 }

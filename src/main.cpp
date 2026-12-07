@@ -30,11 +30,7 @@ static void splash(const char *text) {
 }
 
 void setup() {
-#ifdef XT_DEBUG_SHOT
-    Serial.begin(921600);
-#else
     Serial.begin(115200);
-#endif
     pinMode(PIN_BOOT, INPUT_PULLUP);
 
     if (digitalRead(PIN_BOOT) == LOW) {

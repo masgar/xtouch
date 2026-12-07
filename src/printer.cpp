@@ -6,11 +6,7 @@
 #include <ArduinoJson.h>
 #include <deque>
 
-#ifdef XT_DEBUG_SHOT
-#define LOGF(...) ((void)0)
-#else
 #define LOGF(...) Serial.printf(__VA_ARGS__)
-#endif
 
 static SemaphoreHandle_t mtx;
 static PrinterState st;

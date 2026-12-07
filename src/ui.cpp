@@ -1057,7 +1057,6 @@ static void refresh(lv_timer_t *) {
 }
 
 // ---------- entry point ----------
-void ui::showTab(int i) { if (tabs) lv_tabview_set_active(tabs, i, LV_ANIM_OFF); }
 
 void ui::begin(const Config &c) {
     conf = c;
