@@ -79,6 +79,7 @@ void setup() {
     if (havePrint) ui::startPrint(job);
     lv_timer_handler();      // draw the first frame before the network takes its memory
     printer::start();
+    enableLoopWDT();         // a frozen interface restarts the board (5 s) instead of staying dead
 }
 
 void loop() {

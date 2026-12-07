@@ -368,7 +368,9 @@ static void pump(uint32_t ms) {
 }
 
 static void waitForRestart() {
+    enableLoopWDT();         // from here on nothing blocks: a frozen screen restarts the board
     for (;;) {
+        feedLoopWDT();
         pump(100);
         if (lv_display_get_inactive_time(nullptr) > IDLE_MS) ESP.restart();   // back to the live screen
     }

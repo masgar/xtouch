@@ -136,7 +136,9 @@ static void runCalibration() {
 void display::setBrightness(uint8_t b) { tft.setBrightness(b); }
 
 void display::recalibrate() {
+    disableLoopWDT();        // calibration waits for the user's touches
     runCalibration();
+    enableLoopWDT();
     lv_obj_invalidate(lv_screen_active());
 }
 
