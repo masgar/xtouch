@@ -16,3 +16,8 @@ __pycache__/
 .env.*
 xtouch.json
 provisioning.json
+
+# local development material, not part of the project
+docs/
+tools/
+installer/
