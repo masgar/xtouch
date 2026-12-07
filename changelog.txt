@@ -5,8 +5,8 @@ This is an unofficial fork of XTouch (https://github.com/xperiments-in/xtouch)
 by Pedro Casaubon, licensed under GPL-3.0.
 
 
-2.0.0 - unreleased (December 2026)
-----------------------------------
+2.0.0 - December 2026
+---------------------
 
 The firmware was rewritten. Changes are listed against upstream 0.9.213.
 
@@ -90,6 +90,8 @@ Removed
 Known limitations
 
 * P1P and X1 have not been tested.
+* The XTouch-Setup network does not always show up in the Wi-Fi list.
+  Adding it by name has helped, though not every time.
 * The cyd-2usb build compiles but has not been run on that board.
 * Only the global Bambu cloud region is supported.
 * The cloud token is stored unencrypted in the board's flash.
