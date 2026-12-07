@@ -170,7 +170,7 @@ void display::loop() {
 #ifdef XT_DEBUG_SHOT
     while (Serial.available()) {
         int ch = Serial.read();
-        if (ch >= '0' && ch <= '5') ui::showTab(ch - '0');
+        if (ch >= '0' && ch <= '6') ui::showTab(ch - '0');
         if (ch == 'S') {
             lv_timer_handler();
             shotActive = true;

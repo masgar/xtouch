@@ -4,6 +4,7 @@
 #include "cloud.h"
 #include "config.h"
 #include "display.h"
+#include "files.h"
 #include "portal.h"
 #include "printer.h"
 #include "ui.h"
@@ -46,6 +47,10 @@ void setup() {
 
     if (!c.valid()) portal::run();     // never returns
 
+    if (files::requested()) files::run(c);                       // never returns
+    PrintJob job;
+    bool havePrint = files::takeJob(job);
+
     splash("Connecting to Wi-Fi...");
     WiFi.mode(WIFI_STA);
     WiFi.setAutoReconnect(true);
@@ -71,6 +76,7 @@ void setup() {
     printer::begin(c);
     lv_obj_clean(lv_screen_active());
     ui::begin(c);
+    if (havePrint) ui::startPrint(job);
     lv_timer_handler();      // draw the first frame before the network takes its memory
     printer::start();
 }

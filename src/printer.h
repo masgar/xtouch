@@ -26,6 +26,15 @@ struct PrinterState {
     uint32_t printError = 0;     // 0 = none; filament pauses are reported here too
 };
 
+// A print of a file already on the printer's SD card
+struct PrintJob {
+    String file;                 // "name.gcode.3mf" in the root, or "name.3mf" in /cache
+    bool inCache = false;
+    int plate = 1;
+    int tray = 0;                // global AMS tray 0..15, -1 = external spool
+    bool leveling = true, timelapse = false;
+};
+
 namespace printer {
     void begin(const Config &c);          // prepares the state, call before building the UI
     void start();                         // starts the network task (Wi-Fi up, UI already built)
@@ -49,4 +58,5 @@ namespace printer {
     void pause();
     void resume();
     void stop();
+    void startPrint(const PrintJob &job);
 }

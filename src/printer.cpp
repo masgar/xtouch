@@ -142,6 +142,49 @@ void printer::pause() { sendPrintCmd("pause"); }
 void printer::resume() { sendPrintCmd("resume"); }
 void printer::stop() { sendPrintCmd("stop"); }
 
+// Same message Bambu Studio sends to print a file from the SD card (captured on a P1S)
+void printer::startPrint(const PrintJob &job) {
+    String base = job.file;
+    if (base.endsWith(".3mf")) base.remove(base.length() - 4);
+    if (base.endsWith(".gcode")) base.remove(base.length() - 6);
+
+    JsonDocument d;
+    JsonObject p = d["print"].to<JsonObject>();
+    p["sequence_id"] = nextSeq();
+    p["command"] = "project_file";
+    p["param"] = "Metadata/plate_" + String(job.plate) + ".gcode";
+    p["url"] = String("file:///sdcard/") + (job.inCache ? "cache/" : "") + job.file;
+    p["file"] = base + ".gcode.3mf";
+    p["subtask_name"] = base;
+    p["md5"] = "from_sd_card";
+    p["project_id"] = "0";
+    p["profile_id"] = "0";
+    p["task_id"] = "0";
+    p["subtask_id"] = "0";
+    p["bed_type"] = "auto";
+    p["bed_leveling"] = job.leveling;
+    p["auto_bed_leveling"] = job.leveling ? 1 : 0;
+    p["timelapse"] = job.timelapse;
+    p["flow_cali"] = false;
+    p["vibration_cali"] = false;
+    p["layer_inspect"] = true;
+    p["extrude_cali_flag"] = 2;
+    p["extrude_cali_manual_mode"] = 0;
+    p["nozzle_offset_cali"] = 2;
+    p["cfg"] = "0";
+    p["use_ams"] = job.tray >= 0;
+    // One entry per filament of the project, which is unknown here: map them all to the chosen one
+    JsonArray map = p["ams_mapping"].to<JsonArray>();
+    JsonArray map2 = p["ams_mapping2"].to<JsonArray>();
+    for (int i = 0; i < 16; i++) {
+        map.add(job.tray);
+        JsonObject m = map2.add<JsonObject>();
+        m["ams_id"] = job.tray >= 0 ? job.tray / 4 : 255;
+        m["slot_id"] = job.tray >= 0 ? job.tray % 4 : 0;
+    }
+    enqueue(d);
+}
+
 // ---------- incoming ----------
 
 static int pctFromFan(JsonVariantConst v) {
@@ -239,8 +282,10 @@ static bool connectMqtt() {
         return false;
     }
     refusals = 0;
-    LOGF("[mem] free %u, lowest %u, largest block %u, net stack left %u\n", ESP.getFreeHeap(), ESP.getMinFreeHeap(),
-         ESP.getMaxAllocHeap(), (unsigned)uxTaskGetStackHighWaterMark(nullptr));
+    // MALLOC_CAP_8BIT: the RAM that malloc() can really use (ESP.getFreeHeap() also counts instruction RAM)
+    LOGF("[mem] free %u, lowest %u, largest block %u, net stack left %u\n", (unsigned)heap_caps_get_free_size(MALLOC_CAP_8BIT),
+         (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT),
+         (unsigned)uxTaskGetStackHighWaterMark(nullptr));
     LOGF("[mqtt] connected, subscribing %s\n", topicReport.c_str());
     mqtt.subscribe(topicReport.c_str());
     requestPushAll();

@@ -1,10 +1,11 @@
 #include "ui.h"
 #include "cloud.h"
 #include "display.h"
+#include "files.h"
 #include "printer.h"
 #include <lvgl.h>
 
-extern "C" const lv_image_dsc_t icon_bulb, icon_temp, icon_fan, icon_move, icon_spool;
+extern "C" const lv_image_dsc_t icon_bulb, icon_temp, icon_fan, icon_move, icon_spool, icon_folder;
 
 // ---------- theme ----------
 static const lv_color_t C_BG = lv_color_hex(0x15171A);
@@ -92,6 +93,7 @@ static lv_obj_t *lockable(lv_obj_t *b) {
 
 static void notice(const char *text) {
     lv_obj_t *mb = lv_msgbox_create(nullptr);
+    lv_obj_set_style_clip_corner(mb, false, 0);   // rounded clipping needs a layer buffer: not enough RAM
     lv_obj_set_style_bg_color(mb, C_CARD, 0);
     lv_obj_set_style_text_color(mb, C_TEXT, 0);
     lv_msgbox_add_text(mb, text);
@@ -133,6 +135,7 @@ static void onStop(lv_event_t *) {
     PrinterState s = printer::state();
     if (s.job != JobState::Running && s.job != JobState::Pause && s.job != JobState::Prepare) return;
     lv_obj_t *mb = lv_msgbox_create(nullptr);
+    lv_obj_set_style_clip_corner(mb, false, 0);   // rounded clipping needs a layer buffer: not enough RAM
     lv_obj_set_style_bg_color(mb, C_CARD, 0);
     lv_obj_set_style_text_color(mb, C_TEXT, 0);
     lv_msgbox_add_text(mb, "Stop the print?\nThis cannot be undone.");
@@ -769,6 +772,7 @@ static void onResetOk(lv_event_t *) { cfg::clearAll(); ESP.restart(); }
 static void onResetNo(lv_event_t *e) { lv_msgbox_close((lv_obj_t *)lv_event_get_user_data(e)); }
 static void onReset(lv_event_t *) {
     lv_obj_t *mb = lv_msgbox_create(nullptr);
+    lv_obj_set_style_clip_corner(mb, false, 0);   // rounded clipping needs a layer buffer: not enough RAM
     lv_obj_set_style_bg_color(mb, C_CARD, 0);
     lv_obj_set_style_text_color(mb, C_TEXT, 0);
     lv_msgbox_add_text(mb, "Erase Wi-Fi and printer\nsettings and restart?");
@@ -784,6 +788,7 @@ static void onSignInOk(lv_event_t *) { cfg::saveCloudAuth("", "", 0); ESP.restar
 
 static void ask(const char *text, const char *yesText, lv_event_cb_t onYes) {
     lv_obj_t *mb = lv_msgbox_create(nullptr);
+    lv_obj_set_style_clip_corner(mb, false, 0);   // rounded clipping needs a layer buffer: not enough RAM
     lv_obj_set_style_bg_color(mb, C_CARD, 0);
     lv_obj_set_style_text_color(mb, C_TEXT, 0);
     lv_msgbox_add_text(mb, text);
@@ -840,12 +845,12 @@ static void buildSettings(lv_obj_t *tab) {
 
 // ---------- sidebar ----------
 static lv_obj_t *tabs;
-static lv_obj_t *tabIcon[6];                 // image icons, nullptr where an LVGL symbol is used
+static lv_obj_t *tabIcon[7];                 // image icons, nullptr where an LVGL symbol is used
 
 // Images do not follow the button's text color, so the selected one is tinted here.
 static void paintTabIcons() {
     int active = lv_tabview_get_tab_active(tabs);
-    for (int i = 0; i < 6; i++)
+    for (int i = 0; i < 7; i++)
         if (tabIcon[i]) lv_obj_set_style_image_recolor(tabIcon[i], i == active ? C_ACCENT : C_MUTED, 0);
 }
 static void onTabClicked(lv_event_t *) { paintTabIcons(); }
@@ -857,6 +862,71 @@ static void setTabIcon(int i, const lv_image_dsc_t *src) {
     lv_obj_set_style_image_recolor_opa(tabIcon[i], LV_OPA_COVER, 0);
     lv_obj_center(tabIcon[i]);
     lv_obj_add_event_cb(btn, onTabClicked, LV_EVENT_CLICKED, nullptr);   // runs after the tab has changed
+}
+
+// ---------- tab 6: files on the printer's SD card ----------
+static lv_obj_t *btnBrowse, *lblFiles;
+
+// A print chosen in files mode: sent once, only to a connected and idle printer
+static PrintJob job;
+static uint32_t jobWaiting = 0, jobSent = 0;      // millis() when queued / sent, 0 = none
+
+void ui::startPrint(const PrintJob &j) {
+    job = j;
+    jobWaiting = millis() | 1;
+}
+
+static bool isIdle(const PrinterState &s) {
+    return s.ready && s.job != JobState::Running && s.job != JobState::Pause && s.job != JobState::Prepare &&
+           (s.amsStatus >> 8) != 1;
+}
+
+static void updateJob(const PrinterState &s) {
+    if (jobWaiting) {
+        if (s.ready) {
+            jobWaiting = 0;
+            if (!isIdle(s)) notice("The printer is busy:\nprint not started.");
+            else {
+                printer::startPrint(job);
+                jobSent = millis() | 1;
+            }
+        } else if ((int32_t)(millis() - jobWaiting) > 60000) {
+            jobWaiting = 0;
+            notice("Printer not reachable:\nprint not started.");
+        }
+    }
+    if (jobSent) {
+        if (s.job == JobState::Prepare || s.job == JobState::Running) jobSent = 0;
+        else if ((int32_t)(millis() - jobSent) > 30000) {
+            jobSent = 0;
+            notice("The printer did not\nstart the print.\nCheck its screen.");
+        }
+    }
+}
+
+static void onBrowse(lv_event_t *) {
+    if (!isIdle(printer::state())) return;
+    printer::amsState(amsData);
+    files::open(amsData);                // restarts
+}
+
+static void buildFiles(lv_obj_t *tab) {
+    page(tab);
+    lv_obj_t *t = mkLabel(tab, "SD card files", &lv_font_montserrat_20, C_TEXT);
+    lv_obj_set_pos(t, 4, 6);
+    lblFiles = mkLabel(tab, "", &lv_font_montserrat_12, C_MUTED);
+    lv_obj_set_pos(lblFiles, 4, 40);
+    lv_obj_set_width(lblFiles, 244);
+    btnBrowse = mkBtn(tab, 252, 56, "Browse files", onBrowse, nullptr, C_ACCENT);
+    lv_obj_set_pos(btnBrowse, 0, 120);
+}
+
+static void refreshFiles(const PrinterState &s) {
+    bool configured = conf.printerIp.length() && conf.accessCode.length();
+    lv_label_set_text(lblFiles, !configured ? "Needs the printer IP and access\ncode: set up the board again." :
+                      isIdle(s) ? "The board restarts to read the\ncard, and again when you leave." :
+                      "Available when the printer\nis idle.");
+    setEnabled(btnBrowse, configured && isIdle(s));
 }
 
 // ---------- periodic refresh ----------
@@ -892,6 +962,8 @@ static void refresh(lv_timer_t *) {
     printer::amsState(amsData);
     refreshAms();
     updateProgress(s);
+    updateJob(s);
+    refreshFiles(s);
     paintTabIcons();
 
     // home
@@ -911,7 +983,7 @@ static void refresh(lv_timer_t *) {
     lv_obj_align_to(lblPct, arc, LV_ALIGN_CENTER, 0, -6);
     lv_obj_align_to(lblState, arc, LV_ALIGN_CENTER, 0, 18);
 
-    lv_label_set_text(lblJob, active && s.jobName[0] ? s.jobName : (s.connected ? "No active job" : "Connecting to printer..."));
+    lv_label_set_text(lblJob, active && s.jobName[0] ? s.jobName : (jobWaiting || jobSent ? "Starting print..." : s.connected ? "No active job" : "Connecting to printer..."));
     if (active) {
         snprintf(buf, sizeof buf, "%dh %02dm left", s.remainingMin / 60, s.remainingMin % 60);
         lv_label_set_text(lblTime, buf);
@@ -1007,13 +1079,15 @@ void ui::begin(const Config &c) {
     buildFans(lv_tabview_add_tab(tv, ""));
     buildMove(lv_tabview_add_tab(tv, ""));
     buildAms(lv_tabview_add_tab(tv, ""));                  // must be tab number TAB_AMS
+    buildFiles(lv_tabview_add_tab(tv, ""));
     buildSettings(lv_tabview_add_tab(tv, LV_SYMBOL_SETTINGS));
 
     setTabIcon(1, &icon_temp);
     setTabIcon(2, &icon_fan);
     setTabIcon(3, &icon_move);
     setTabIcon(TAB_AMS, &icon_spool);
-    for (int i : {0, 5})
+    setTabIcon(5, &icon_folder);
+    for (int i : {0, 6})
         lv_obj_add_event_cb(lv_obj_get_child(lv_tabview_get_tab_bar(tv), i), onTabClicked, LV_EVENT_CLICKED, nullptr);
 
     lv_timer_create(refresh, 500, nullptr);
