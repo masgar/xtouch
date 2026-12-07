@@ -1,4 +1,18 @@
+# Build and editor files
 .pio
 .vscode
 .DS_Store
 node_modules
+__pycache__/
+
+# Local tooling and temporary files
+.claude/
+
+# Private data: never commit certificates, tokens, credentials or logs
+*.pem
+*.log
+*token*.json
+.env
+.env.*
+xtouch.json
+provisioning.json
